@@ -1,95 +1,57 @@
-      🚀 Full-Stack AI SaaS Platform
+# QuickAI
 
-# 🚀 QuickAI  
+A full-stack AI SaaS platform built with React, Express, Neon PostgreSQL and Clerk. Users can generate articles, blog titles and images, remove image backgrounds or objects, review résumés, and manage their creations.
 
-[![React](https://img.shields.io/badge/Frontend-React-61DBFB?logo=react&logoColor=white)](https://react.dev/)  
-[![Node.js](https://img.shields.io/badge/Backend-Node.js-339933?logo=node.js&logoColor=white)](https://nodejs.org/)  
-[![Express.js](https://img.shields.io/badge/Framework-Express-000000?logo=express&logoColor=white)](https://expressjs.com/)  
-[![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-336791?logo=postgresql&logoColor=white)](https://www.postgresql.org/)  
-[![Clerk](https://img.shields.io/badge/Auth-Clerk-3E63DD?logo=clerk&logoColor=white)](https://clerk.com/)  
-[![Stripe](https://img.shields.io/badge/Payments-Stripe-635BFF?logo=stripe&logoColor=white)](https://stripe.com/)  
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)  
+## Tech stack
 
-**QuickAI** is a **full-stack AI SaaS platform** built with the **PERN stack** (PostgreSQL, Express.js, React, Node.js).  
-It brings together multiple **AI-powered tools** within a subscription-based model — making **content creation, image editing, and career development** easier than ever.  
+- React and Vite for the frontend
+- Express and Node.js for the API
+- Neon PostgreSQL for saved creations
+- Clerk for sign-in and premium-plan checks
+- Gemini, Clipdrop and Cloudinary for AI and image features
 
----
+## Local development
 
-## ✨ Features  
+Prerequisites: Node.js compatible with Vite 7, npm, and accounts for the services you want to use.
 
-- 🔐 **Authentication & User Management** – Secure login & profiles with **Clerk**  
-- 💳 **Subscription System** – Unlock premium features using **Stripe billing**  
-- 🗄️ **Scalable Database** – Serverless **PostgreSQL (Neon)** for reliability  
-- 📝 **Article Generator** – Generate long-form articles from titles & word counts  
-- 📰 **Blog Title Generator** – Suggest optimized titles from keywords & categories  
-- 🎨 **AI Image Generator** – Create unique, high-quality images from text prompts  
-- 🖼️ **Background & Object Remover** – Professional image editing tools  
-- 📄 **Resume Analyzer** – AI-driven career insights for job seekers  
-
----
-
-## 🛠️ Tech Stack  
-
-| Layer       | Technology |
-|-------------|------------|
-| **Frontend** | React.js |
-| **Backend** | Node.js + Express.js |
-| **Database** | PostgreSQL (Neon serverless) |
-| **Auth** | Clerk |
-| **Payments** | Stripe |
-
----
-
-## 🚀 Getting Started  
-
-### 1️⃣ Clone the repository  
 ```bash
-git clone https://github.com/your-username/quickai.git
-cd quickai
-# Backend
+git clone https://github.com/Harshi115/QUICK-AI-full-stack.git
+cd QUICK-AI-full-stack
 cd server
-npm install
-
-# Frontend
+npm ci
 cd ../client
-npm install
-DATABASE_URL=your_neon_postgres_url
-CLERK_API_KEY=your_clerk_key
-STRIPE_SECRET_KEY=your_stripe_key
-# Run backend
+npm ci
+```
+
+Create `server/.env` using the included `server/.env.example` as a template. Configure Clerk, Neon, Gemini, Clipdrop and Cloudinary with your own credentials. The database must contain a `creations` table with the columns used by the API: `id`, `user_id`, `prompt`, `content`, `type`, `publish`, `likes` (text array) and `created_at`. The repository does not currently include a database migration.
+
+Create `client/.env` using `client/.env.example`. The backend URL should match the local server port (3000 by default).
+
+Start the two apps in separate terminals from the repository root:
+
+```bash
 cd server
+npm run server
+```
+
+```bash
+cd client
 npm run dev
+```
 
-# Run frontend
-cd ../client
-npm start
+Open the frontend URL printed by Vite. To check the backend is running, visit http://localhost:3000/ and look for its health response.
 
+For premium features, configure the corresponding premium plan in Clerk. Never place private server keys in the client environment or commit real .env files.
 
-📌 Roadmap
+## Project layout
 
- Add more AI tools (e.g., Email Writer, Code Generator)
+- `client/` — frontend pages and reusable components
+- `server/controllers/` — AI and user operations
+- `server/routes/` — API endpoints
+- `server/configs/` — database, file upload and image service configuration
 
- Implement dark mode UI
+The client and server each have Vercel configuration files. For deployment, set the same environment variables on the relevant Vercel project and point the frontend to the deployed API URL.
 
- Release mobile app version
+## Contributing
 
-🤝 Contributing
-
-Contributions are welcome!
-
-Fork the repo
-
-Create your feature branch (git checkout -b feature/YourFeature)
-
-Commit changes (git commit -m 'Add new feature')
-
-Push to branch (git push origin feature/YourFeature)
-
-Open a Pull Request
-
-📜 License
-
-This project is licensed under the MIT License.
-
-
-
+Open an issue to report a problem or suggest a feature. For code changes, use a separate branch and describe how you tested the change in your pull request.
