@@ -45,7 +45,7 @@ For premium features, configure the corresponding premium plan in Clerk. Never p
 
 ## Reliability checks
 
-Run `npm test` in `server/` for unit and route tests using mock providers, and `npm run build` in `client/` for a production build. The tools report clear errors when provider credentials, credits, or services are unavailable. Uploads are limited to 4 MB (JPG, PNG, WEBP or text-based PDF as appropriate). The default Gemini model can be overridden with `GEMINI_MODEL`. Set `FRONTEND_ORIGIN` to comma-separated deployed frontend origins if you want to restrict CORS. Actual generation needs valid provider keys and account entitlements.
+Run `npm test` in `server/` for unit and route tests using mock providers, and `npm run build` in `client/` for a production build. The tools report clear errors when provider credentials, credits, or services are unavailable. Uploads are limited to 4 MB (JPG, PNG, WEBP or text-based PDF as appropriate). Text tools use the native Gemini generateContent API with Gemini 3.8 Flash and a supported LOW thinking setting. The default model can be overridden with `GEMINI_MODEL`; Flash-Lite is used only if the requested model is unavailable (404). Credentials remain server-side. Set `FRONTEND_ORIGIN` to comma-separated deployed frontend origins if you want to restrict CORS. Actual generation needs valid provider keys and account entitlements.
 
 ## Project layout
 
