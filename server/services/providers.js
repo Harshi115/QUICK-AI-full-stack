@@ -1,5 +1,4 @@
 import 'dotenv/config';
-import OpenAI from 'openai';
 import axios from 'axios';
 import { v2 as cloudinary } from 'cloudinary';
 import pdf from 'pdf-parse/lib/pdf-parse.js';
@@ -11,24 +10,67 @@ export const configured=()=>({
   cloudinary: ['CLOUDINARY_CLOUD_NAME','CLOUDINARY_API_KEY','CLOUDINARY_API_SECRET'].every(k=>!!process.env[k]?.trim()),
   clerk:['CLERK_PUBLISHABLE_KEY','CLERK_SECRET_KEY'].every(k=>!!process.env[k]?.trim())
 });
-export async function generateText(prompt,maxTokens){
-  const apiKey=requireConfig('GEMINI_API_KEY','Gemini');
-  const client=new OpenAI({apiKey,baseURL:'https://generativelanguage.googleapis.com/v1beta/openai/',timeout:45000,maxRetries:0});
-  // Retain the configured Gemini model; the fallback is only for a model-not-found response.
-  const preferred=process.env.GEMINI_MODEL?.trim()||'gemini-3.8-flash';
-  const models=[...new Set([preferred,'gemini-3.6-flash'])];
-  for(let i=0;i<models.length;i++){
-    try{
-      const result=await client.chat.completions.create({model:models[i],messages:[{role:'user',content:prompt}],max_tokens:maxTokens,temperature:0.7,reasoning_effort:'none'});
-      const content=result.choices?.[0]?.message?.content;
-      if(typeof content!=='string'||!content.trim())throw new AppError(422,'Gemini returned no text. Try a more specific prompt.','EMPTY_RESULT');
-      return content.trim();
-    }catch(error){
-      if(Number(error?.status)===404&&i<models.length-1)continue;
-      throw providerError('Gemini',error);
-    }
+const GEMINI_ENDPOINT='https://generativelanguage.googleapis.com/v1beta/models';
+const DEFAULT_GEMINI_MODEL='gemini-3.8-flash';
+const FALLBACK_GEMINI_MODEL='gemini-3.5-flash-lite';
+function geminiError(error){
+  if(error instanceof AppError)return error;
+  const response=error?.response;
+  const info=response?.data?.error;
+  const reasons=Array.isArray(info?.details)?info.details.map(d=>d?.reason):[];
+  const status=Number(response?.status||error?.status||0);
+  // Never include a raw provider error, request, API key, or résumé in logs or responses.
+  if(reasons.some(r=>['API_KEY_INVALID','API_KEY_EXPIRED','API_KEY_SERVICE_BLOCKED','API_KEY_IP_ADDRESS_BLOCKED','API_KEY_HTTP_REFERRER_BLOCKED'].includes(r))||status===401){
+    console.warn('Gemini credential rejected',status);
+    return new AppError(503,'Gemini rejected the server API key. The project owner needs to update or authorize GEMINI_API_KEY.','PROVIDER_AUTH');
   }
+  if(info?.status==='FAILED_PRECONDITION'||reasons.includes('BILLING_DISABLED')){
+    console.warn('Gemini account prerequisite not met',status);
+    return new AppError(503,'Gemini account access is restricted. Check the Google AI Studio project, region or billing settings.','PROVIDER_ACCOUNT');
+  }
+  if(status===404)return new AppError(503,'The configured Gemini models are unavailable for this API key. Check the model access in Google AI Studio.','MODEL_UNAVAILABLE');
+  if(status===400){
+    console.warn('Gemini rejected request parameters',status);
+    return new AppError(422,'Gemini rejected the generation request. Try a shorter input; if it persists, check Gemini model configuration.','INVALID_PROVIDER_INPUT');
+  }
+  return providerError('Gemini',error);
 }
+export function createGeminiGenerator({post=(...args)=>axios.post(...args),apiKey,model}={}){
+  return async function generateText(prompt,maxTokens){
+    const key=apiKey||requireConfig('GEMINI_API_KEY','Gemini');
+    const preferred=(model||process.env.GEMINI_MODEL?.trim()||DEFAULT_GEMINI_MODEL).replace(/^models\//,'');
+    if(!/^[a-zA-Z0-9._-]+$/.test(preferred))throw new AppError(503,'The Gemini model configuration is invalid.','PROVIDER_CONFIG');
+    // Keep the existing provider/model. Only fall back if Google says the model is not available.
+    const models=[...new Set([preferred,FALLBACK_GEMINI_MODEL])];
+    const outputBudget=Math.max(1024,Math.min(16384,Math.ceil(Number(maxTokens)||1800)+1536));
+    for(let i=0;i<models.length;i++){
+      const selected=models[i];
+      try{
+        // Native Gemini REST API: Gemini 3.8 supports LOW, MEDIUM, HIGH, not disabled reasoning.
+        // For custom/older models leave the model's default thinking setting intact.
+        const generationConfig={maxOutputTokens:outputBudget};
+        if(/^gemini-(3\.|4-|helium)/.test(selected))generationConfig.thinkingConfig={thinkingLevel:'LOW',includeThoughts:false};
+        const result=await post(GEMINI_ENDPOINT+'/'+encodeURIComponent(selected)+':generateContent',{
+          contents:[{role:'user',parts:[{text:prompt}]}],
+          generationConfig
+        },{headers:{'x-goog-api-key':key,'Content-Type':'application/json'},timeout:40000,maxContentLength:2*1024*1024});
+        const data=result?.data;
+        const candidate=data?.candidates?.[0];
+        if(data?.promptFeedback?.blockReason||['SAFETY','RECITATION','BLOCKLIST','PROHIBITED_CONTENT','SPII'].includes(candidate?.finishReason)){
+          throw new AppError(422,'Gemini could not return content for this input. Try rephrasing or removing sensitive details.','CONTENT_BLOCKED');
+        }
+        const content=(candidate?.content?.parts||[]).filter(p=>typeof p.text==='string'&&!p.thought).map(p=>p.text).join('\n').trim();
+        if(!content)throw new AppError(422,'Gemini returned no text. Try a shorter or more specific input.','EMPTY_RESULT');
+        return candidate?.finishReason==='MAX_TOKENS'?content+'\n\n*Result reached the output limit; try a shorter request for a complete answer.*':content;
+      }catch(error){
+        // 404 indicates model/endpoint access, not a user prompt or credential issue.
+        if(Number(error?.response?.status||error?.status)===404&&i<models.length-1)continue;
+        throw geminiError(error);
+      }
+    }
+  };
+}
+export const generateText=createGeminiGenerator();
 function checkCloudinary(){
   if(!configured().cloudinary)throw new AppError(503,'Cloudinary is not configured.','PROVIDER_CONFIG');
 }
