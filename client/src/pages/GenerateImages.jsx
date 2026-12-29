@@ -1,10 +1,10 @@
 import { Image, Sparkles } from 'lucide-react'
 import React, { useState } from 'react'
-import axios from 'axios'
+import api, { formatApiError, showWarning } from '../lib/api'
+import { ImageResult } from '../components/ResultActions'
 import { useAuth } from '@clerk/clerk-react';
 import toast from 'react-hot-toast';
 
-axios.defaults.baseURL = import.meta.env.VITE_BASE_URL;
 
 const GenerateImages = () => {
 
@@ -20,22 +20,26 @@ const GenerateImages = () => {
     
       const onSubmitHandler = async (e)=>{
         e.preventDefault();
+      if (loading) return;
+      if (!input.trim()) return toast.error("Enter a description first.");
         try {
           setLoading(true)
 
           const prompt = `Generate an image of ${input} in the style ${selectedStyle}`
 
-          const { data } = await axios.post('/api/ai/generate-image', {prompt, publish}, {headers: {Authorization: `Bearer ${await getToken()}`}})
+          const { data } = await api.post('/api/ai/generate-image', {prompt, publish}, {headers: {Authorization: `Bearer ${await getToken()}`}})
 
          if (data.success) {
           setContent(data.content)
+          showWarning(data)
          }else{
           toast.error(data.message)
          }
         } catch (error) {
-          toast.error(error.message)
+          toast.error(formatApiError(error))
+        } finally {
+          setLoading(false)
         }
-        setLoading(false)
       }
 
   return (
@@ -46,9 +50,10 @@ const GenerateImages = () => {
             <Sparkles className='w-6 text-[#00AD25]'/>
             <h1 className='text-xl font-semibold'>AI Image Generator</h1>
           </div>
+          <p className="text-xs text-slate-500 mt-2">Premium tool</p>
           <p className='mt-6 text-sm font-medium'>Describe Your Image</p>
 
-          <textarea onChange={(e)=>setInput(e.target.value)} value={input} rows={4} className='w-full p-2 px-3 mt-2 outline-none text-sm rounded-md border border-gray-300' placeholder='Describe what you want to see in the image..' required/>
+          <textarea onChange={(e)=>setInput(e.target.value)} value={input} maxLength={900} rows={4} className='w-full p-2 px-3 mt-2 outline-none text-sm rounded-md border border-gray-300' placeholder='Describe what you want to see in the image..' required/>
 
           <p className='mt-4 text-sm font-medium'>Style</p>
 
@@ -96,7 +101,7 @@ const GenerateImages = () => {
                 </div>
               ) : (
                 <div className='mt-3 h-full'>
-                  <img src={content} alt="image" className='w-full h-full'/>
+                  <ImageResult key={content} content={content}/>
                 </div>
               )
             }

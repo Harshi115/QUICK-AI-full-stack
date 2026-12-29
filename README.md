@@ -23,7 +23,7 @@ cd ../client
 npm ci
 ```
 
-Create `server/.env` using the included `server/.env.example` as a template. Configure Clerk, Neon, Gemini, Clipdrop and Cloudinary with your own credentials. The database must contain a `creations` table with the columns used by the API: `id`, `user_id`, `prompt`, `content`, `type`, `publish`, `likes` (text array) and `created_at`. The repository does not currently include a database migration.
+Create `server/.env` using the included `server/.env.example` as a template. Configure Clerk, Neon, Gemini, Clipdrop and Cloudinary with your own credentials. The database must contain a `creations` table with the columns used by the API: `id`, `user_id`, `prompt`, `content`, `type`, `publish`, `likes` (text array) and `created_at`. Run the additive SQL migration in `server/migrations/001_creations.sql` in the Neon SQL editor. It creates the missing table and indexes without deleting existing rows.
 
 Create `client/.env` using `client/.env.example`. The backend URL should match the local server port (3000 by default).
 
@@ -39,9 +39,13 @@ cd client
 npm run dev
 ```
 
-Open the frontend URL printed by Vite. To check the backend is running, visit http://localhost:3000/ and look for its health response.
+Open the frontend URL printed by Vite. To check the backend is running, visit http://localhost:3000/health. This checks database readiness and whether required configuration is present; it does not validate provider credentials.
 
 For premium features, configure the corresponding premium plan in Clerk. Never place private server keys in the client environment or commit real .env files.
+
+## Reliability checks
+
+Run `npm test` in `server/` for unit and route tests using mock providers, and `npm run build` in `client/` for a production build. The tools report clear errors when provider credentials, credits, or services are unavailable. Uploads are limited to 4 MB (JPG, PNG, WEBP or text-based PDF as appropriate). The default Gemini model can be overridden with `GEMINI_MODEL`. Set `FRONTEND_ORIGIN` to comma-separated deployed frontend origins if you want to restrict CORS. Actual generation needs valid provider keys and account entitlements.
 
 ## Project layout
 

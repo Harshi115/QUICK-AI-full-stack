@@ -1,10 +1,10 @@
 import { Scissors, Sparkles } from 'lucide-react'
 import React, { useState } from 'react'
-import axios from 'axios'
+import api, { formatApiError, showWarning, chooseFile } from '../lib/api'
+import { ImageResult } from '../components/ResultActions'
 import { useAuth } from '@clerk/clerk-react';
 import toast from 'react-hot-toast';
 
-axios.defaults.baseURL = import.meta.env.VITE_BASE_URL;
 
 const RemoveObject = () => {
 
@@ -18,28 +18,29 @@ const RemoveObject = () => {
       
     const onSubmitHandler = async (e)=>{
           e.preventDefault();
+      if (loading) return;
+      if (!object.trim()) return toast.error("Describe the object to remove.");
+      if (!input) return toast.error("Choose a file first.");
           try {
             setLoading(true)
 
-            if(object.split(' ').length > 1){
-              return toast('Please enter only one object name')
-            }
-
               const formData = new FormData()
               formData.append('image', input)
-              formData.append('object', object)
+              formData.append('object', object.trim())
 
-              const { data } = await axios.post('/api/ai/remove-image-object',formData, {headers: {Authorization: `Bearer ${await getToken()}`}})
+              const { data } = await api.post('/api/ai/remove-image-object',formData, {headers: {Authorization: `Bearer ${await getToken()}`}})
 
             if (data.success) {
               setContent(data.content)
+          showWarning(data)
             }else{
               toast.error(data.message)
             }
           } catch (error) {
-            toast.error(error.message)
+            toast.error(formatApiError(error))
+          } finally {
+            setLoading(false)
           }
-          setLoading(false)
         }
 
   return (
@@ -52,13 +53,15 @@ const RemoveObject = () => {
             <h1 className='text-xl font-semibold'>Object Removal</h1>
           </div>
 
+          <p className="text-xs text-slate-500 mt-2">Premium tool</p>
           <p className='mt-6 text-sm font-medium'>Upload image</p>
 
-          <input onChange={(e)=>setInput(e.target.files[0])} type="file" accept='image/*' className='w-full p-2 px-3 mt-2 outline-none text-sm rounded-md border border-gray-300 text-gray-600' required/>
+          <input onChange={(e)=>chooseFile(e,setInput)} type="file" accept='.jpg,.jpeg,.png,.webp' className='w-full p-2 px-3 mt-2 outline-none text-sm rounded-md border border-gray-300 text-gray-600' required/>
+          <p className="text-xs text-gray-500 mt-1">JPG, PNG or WEBP · up to 4 MB</p>
 
           <p className='mt-6 text-sm font-medium'>Describe object name to remove</p>
 
-          <textarea onChange={(e)=>setObject(e.target.value)} value={object} rows={4} className='w-full p-2 px-3 mt-2 outline-none text-sm rounded-md border border-gray-300' placeholder='e.g., watch or spoon , Only single object name' required/>
+          <textarea onChange={(e)=>setObject(e.target.value)} value={object} maxLength={100} rows={4} className='w-full p-2 px-3 mt-2 outline-none text-sm rounded-md border border-gray-300' placeholder='e.g., red car, coffee mug' required/>
           
           <button disabled={loading} className='w-full flex justify-center items-center gap-2 bg-gradient-to-r from-[#417DF6] to-[#8E37EB] text-white px-4 py-2 mt-6 text-sm rounded-lg cursor-pointer'>
             {
@@ -89,7 +92,7 @@ const RemoveObject = () => {
             )
               :
               (
-                <img src={content} alt="image" className='mt-3 w-full h-full '/>
+                <ImageResult key={content} content={content}/>
               )
             }
             

@@ -1,10 +1,10 @@
 import { Eraser, Sparkles } from 'lucide-react';
 import React, { useState } from 'react'
-import axios from 'axios'
+import api, { formatApiError, showWarning, chooseFile } from '../lib/api'
+import { ImageResult } from '../components/ResultActions'
 import { useAuth } from '@clerk/clerk-react';
 import toast from 'react-hot-toast';
 
-axios.defaults.baseURL = import.meta.env.VITE_BASE_URL;
 
 const RemoveBackground = () => {
 
@@ -16,23 +16,27 @@ const RemoveBackground = () => {
     
   const onSubmitHandler = async (e)=>{
         e.preventDefault();
+      if (loading) return;
+      if (!input) return toast.error("Choose a file first.");
         try {
           setLoading(true)
 
           const formData = new FormData()
           formData.append('image', input)
 
-          const { data } = await axios.post('/api/ai/remove-image-background',formData, {headers: {Authorization: `Bearer ${await getToken()}`}})
+          const { data } = await api.post('/api/ai/remove-image-background',formData, {headers: {Authorization: `Bearer ${await getToken()}`}})
 
          if (data.success) {
           setContent(data.content)
+          showWarning(data)
          }else{
           toast.error(data.message)
          }
         } catch (error) {
-          toast.error(error.message)
+          toast.error(formatApiError(error))
+        } finally {
+          setLoading(false)
         }
-        setLoading(false)
       }
 
   return (
@@ -43,11 +47,12 @@ const RemoveBackground = () => {
             <Sparkles className='w-6 text-[#FF4938]'/>
             <h1 className='text-xl font-semibold'>Background Removal</h1>
           </div>
+          <p className="text-xs text-slate-500 mt-2">Premium tool</p>
           <p className='mt-6 text-sm font-medium'>Upload image</p>
 
-          <input onChange={(e)=>setInput(e.target.files[0])} type="file" accept='image/*' className='w-full p-2 px-3 mt-2 outline-none text-sm rounded-md border border-gray-300 text-gray-600' required/>
+          <input onChange={(e)=>chooseFile(e,setInput)} type="file" accept='.jpg,.jpeg,.png,.webp' className='w-full p-2 px-3 mt-2 outline-none text-sm rounded-md border border-gray-300 text-gray-600' required/>
 
-          <p className='text-xs text-gray-500 font-light mt-1'>Supports JPG, PNG, and other image formats</p>
+          <p className='text-xs text-gray-500 font-light mt-1'>JPG, PNG or WEBP · up to 4 MB</p>
           
           <button disabled={loading} className='w-full flex justify-center items-center gap-2 bg-gradient-to-r from-[#F6AB41] to-[#FF4938] text-white px-4 py-2 mt-6 text-sm rounded-lg cursor-pointer'>
             {
@@ -76,7 +81,7 @@ const RemoveBackground = () => {
                 </div>
               ) :
               (
-                <img src={content} alt="image" className='mt-3 w-full h-full'/>
+                <ImageResult key={content} content={content}/>
               )
             }
             

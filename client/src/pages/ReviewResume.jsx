@@ -1,11 +1,11 @@
 import { FileText, Sparkles } from 'lucide-react';
 import React, { useState } from 'react'
-import axios from 'axios'
+import api, { formatApiError, showWarning, chooseFile } from '../lib/api'
+import { TextResultActions } from '../components/ResultActions'
 import { useAuth } from '@clerk/clerk-react';
 import toast from 'react-hot-toast';
 import Markdown from 'react-markdown';
 
-axios.defaults.baseURL = import.meta.env.VITE_BASE_URL
 
 const ReviewResume = () => {
 
@@ -17,23 +17,27 @@ const ReviewResume = () => {
       
     const onSubmitHandler = async (e)=>{
           e.preventDefault();
+      if (loading) return;
+      if (!input) return toast.error("Choose a file first.");
           try {
             setLoading(true)
 
               const formData = new FormData()
               formData.append('resume', input)
 
-              const { data } = await axios.post('/api/ai/resume-review',formData, {headers: {Authorization: `Bearer ${await getToken()}`}})
+              const { data } = await api.post('/api/ai/resume-review',formData, {headers: {Authorization: `Bearer ${await getToken()}`}})
 
             if (data.success) {
               setContent(data.content)
+          showWarning(data)
             }else{
               toast.error(data.message)
             }
           } catch (error) {
-            toast.error(error.message)
+            toast.error(formatApiError(error))
+          } finally {
+            setLoading(false)
           }
-          setLoading(false)
         }
 
   return (
@@ -44,13 +48,14 @@ const ReviewResume = () => {
             <Sparkles className='w-6 text-[#00DA83]'/>
             <h1 className='text-xl font-semibold'>Resume Review</h1>
           </div>
+          <p className="text-xs text-slate-500 mt-2">Premium tool</p>
           <p className='mt-6 text-sm font-medium'>Upload Resume</p>
 
-          <input onChange={(e)=>setInput(e.target.files[0])} type="file" accept='application/pdf' className='w-full p-2 px-3 mt-2 outline-none text-sm rounded-md border border-gray-300 text-gray-600' required/>
+          <input onChange={(e)=>chooseFile(e,setInput,true)} type="file" accept='.pdf,application/pdf' className='w-full p-2 px-3 mt-2 outline-none text-sm rounded-md border border-gray-300 text-gray-600' required/>
 
-          <p className='text-xs text-gray-500 font-light mt-1'>Supports PDF resume only.</p>
+          <p className='text-xs text-gray-500 font-light mt-1'>Text-based PDF · up to 4 MB</p>
           
-          <button className='w-full flex justify-center items-center gap-2 bg-gradient-to-r from-[#00DA83] to-[#009BB3] text-white px-4 py-2 mt-6 text-sm rounded-lg cursor-pointer'>
+          <button disabled={loading} className='w-full flex justify-center items-center gap-2 bg-gradient-to-r from-[#00DA83] to-[#009BB3] text-white px-4 py-2 mt-6 text-sm rounded-lg cursor-pointer'>
             {
               loading ? 
               <span className='w-4 h-4 my-1 rounded-full border-2 border-t-transparent animate-spin'></span>
@@ -83,6 +88,7 @@ const ReviewResume = () => {
                 <div className='mt-3 h-full overflow-y-scroll text-sm text-slate-600 '>
                   <div className='reset-tw'>
                     <Markdown>{content}</Markdown>
+                  <TextResultActions content={content}/>
                   </div>
                 </div>
               )

@@ -1,39 +1,37 @@
-import React, { useEffect, useState } from 'react'
-import { dummyCreationData } from '../assets/assets'
+import React, { useCallback, useEffect, useState } from 'react'
 import { Gem, Sparkles } from 'lucide-react'
 import { Protect, useAuth } from '@clerk/clerk-react'
 import CreationItem from '../components/CreationItem'
-import axios from 'axios'
-import toast from 'react-hot-toast'
-
-axios.defaults.baseURL = import.meta.env.VITE_BASE_URL
+import api,{formatApiError} from '../lib/api'
 
 const Dashboard = () => {
  
   const [creations, setCreations] = useState([])
   const [loading, setLoading] = useState(true)
-  const { getToken } = useAuth()
+  const { getToken,isLoaded,isSignedIn } = useAuth()
+  const [error,setError]=useState('')
 
-  const getDashboardData = async ()=>{
+  const getDashboardData = useCallback(async ()=>{
+    setLoading(true);setError('');
     try {
-      const { data } = await axios.get('/api/user/get-user-creations', {
+      const { data } = await api.get('/api/user/get-user-creations', {
         headers : {Authorization: `Bearer ${await getToken()}`}
       })
 
       if (data.success) {
-        setCreations(data.creations)
+        setCreations(Array.isArray(data.creations)?data.creations:[])
       }else{
-        toast.error(data.message)
+        setError(data.message)
       }
     } catch (error) {
-      toast.error(error.message)
+      setError(formatApiError(error))
     }
     setLoading(false)
-  }
+  },[getToken])
 
   useEffect(()=>{
-    getDashboardData()
-  }, [])
+    if(isLoaded&&isSignedIn)getDashboardData()
+  }, [isLoaded,isSignedIn,getDashboardData])
 
   return (
     <div className='h-full overflow-y-scroll p-6'>
@@ -42,7 +40,7 @@ const Dashboard = () => {
         <div className='flex justify-between items-center w-72 p-4 px-6 bg-white rounded-xl border border-gray-200'>
             <div className='text-slate-600'>
               <p className='text-sm'>Total Creations</p>
-              <h2 className='text-xl font-semibold'>{creations.length}</h2>
+              <h2 className='text-xl font-semibold'>{error ? "—" : creations.length}</h2>
             </div>
             <div className='w-10 h-10 rounded-lg bg-gradient-to-br from-[#3588F2] to-[#0BB0D7] text-white flex justify-center items-center'>
               <Sparkles className='w-5 text-white' />
@@ -73,10 +71,10 @@ const Dashboard = () => {
       )
       :
       (
-        <div className='space-y-3'>
+        error ? <div role='alert' className='mt-6 p-4 border rounded-xl bg-white'><p>{error}</p><button className='text-blue-600 mt-3 underline' onClick={getDashboardData}>Retry</button></div> : <div className='space-y-3'>
           <p className='mt-6 mb-4'>Recent Creations</p>
           {
-            creations.map((item)=> <CreationItem key={item.id} item={item}/>)
+            creations.length===0 ? <p className="bg-white rounded-xl border p-5 text-slate-500">No creations yet. Try an AI tool to create your first result.</p> : creations.map((item)=> <CreationItem key={item.id} item={item}/>)
           }
         </div>
       )

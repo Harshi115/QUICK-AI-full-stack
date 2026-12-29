@@ -3,9 +3,9 @@ import { Hash, Sparkles } from 'lucide-react'
 import React, { useState } from 'react'
 import toast from 'react-hot-toast'
 import Markdown from 'react-markdown'
-import axios from 'axios'
+import api, { formatApiError, showWarning } from '../lib/api'
+import { TextResultActions } from '../components/ResultActions'
 
-axios.defaults.baseURL = import.meta.env.VITE_BASE_URL;
 
 const BlogTitles = () => {
 
@@ -21,21 +21,25 @@ const BlogTitles = () => {
   
     const onSubmitHandler = async (e)=>{
       e.preventDefault();
+      if (loading) return;
+      if (!input.trim()) return toast.error("Enter a description first.");
       try {
          setLoading(true)
          const prompt = `Generate a blog title for the keyword ${input} in the category ${selectedCategory}`
 
-         const { data } = await axios.post('/api/ai/generate-blog-title', {prompt}, {headers: {Authorization: `Bearer ${await getToken()}`}})
+         const { data } = await api.post('/api/ai/generate-blog-title', {prompt}, {headers: {Authorization: `Bearer ${await getToken()}`}})
 
          if (data.success) {
           setContent(data.content)
+          showWarning(data)
          }else{
           toast.error(data.message)
          }
       } catch (error) {
-        toast.error(error.message)
+        toast.error(formatApiError(error))
+      } finally {
+        setLoading(false)
       }
-      setLoading(false)
     }
 
   return (
@@ -48,7 +52,7 @@ const BlogTitles = () => {
           </div>
           <p className='mt-6 text-sm font-medium'>Keyword</p>
 
-          <input onChange={(e)=>setInput(e.target.value)} value={input} type="text" className='w-full p-2 px-3 mt-2 outline-none text-sm rounded-md border border-gray-300' placeholder='The future of artificial intelligence is...' required/>
+          <input onChange={(e)=>setInput(e.target.value)} value={input} maxLength={1800} type="text" className='w-full p-2 px-3 mt-2 outline-none text-sm rounded-md border border-gray-300' placeholder='The future of artificial intelligence is...' required/>
 
           <p className='mt-4 text-sm font-medium'>Category</p>
 
@@ -83,6 +87,7 @@ const BlogTitles = () => {
                 <div className='mt-3 h-full overflow-y-scroll text-sm text-slate-600'>
                   <div className='reset-tw'>
                     <Markdown>{content}</Markdown>
+                  <TextResultActions content={content}/>
                   </div>
                 </div>
               )

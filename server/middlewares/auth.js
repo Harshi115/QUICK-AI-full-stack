@@ -1,39 +1,24 @@
-import { clerkClient } from "@clerk/express";
-
-// Middleware to check userId and hasPremiumPlan
-
-// Labels which Clerk call actually failed, rather than a bare error.message —
-// see the matching LabeledError in controllers/aiController.js for why.
-class LabeledError extends Error {
-    constructor(label, cause) {
-        super(`${label}: ${cause.message}`)
-        this.cause = cause
-    }
+import {clerkClient} from '@clerk/express';
+import {AppError,providerError,sendError} from '../services/errors.js';
+export function requireSession(req,res,next){
+  try{const auth=req.auth?.();if(!auth?.userId)return sendError(res,new AppError(401,'Sign in to continue.','UNAUTHENTICATED'));next();}
+  catch{return sendError(res,new AppError(401,'Your session expired. Sign in again.','UNAUTHENTICATED'));}
 }
-
-export const auth = async (req, res, next)=>{
-    try {
-        const {userId, has} = await req.auth();
-        const hasPremiumPlan = await has({plan: 'premium'});
-
-        const user = await clerkClient.users.getUser(userId)
-            .catch(error => { throw new LabeledError("Fetching Clerk user failed", error) });
-
-        if(!hasPremiumPlan && user.privateMetadata.free_usage){
-            req.free_usage = user.privateMetadata.free_usage
-        } else{
-            await clerkClient.users.updateUserMetadata(userId, {
-                privateMetadata: {
-                    free_usage: 0
-                }
-            }).catch(error => { throw new LabeledError("Resetting usage count failed", error) });
-            req.free_usage = 0;
-        }
-
-        req.plan = hasPremiumPlan ? 'premium' : 'free';
-        next()
-    } catch (error) {
-        console.log(error.message)
-        res.json({ success: false, message: error.message })
-    }
+export function createAuth(readUser=id=>clerkClient.users.getUser(id)){
+  return async (req,res,next)=>{
+    try{
+      const {userId,has}=req.auth();
+      if(!userId)throw new AppError(401,'Sign in to continue.','UNAUTHENTICATED');
+      const premium=typeof has==='function'&&has({plan:'premium'});
+      req.plan=premium?'premium':'free';
+      req.free_usage=0;
+      if(!premium){
+        const user=await readUser(userId).catch(e=>{throw providerError('Clerk',e);});
+        const count=Number(user.privateMetadata?.free_usage||0);
+        req.free_usage=Number.isFinite(count)&&count>=0?Math.floor(count):0;
+      }
+      next();
+    }catch(e){sendError(res,e);}
+  };
 }
+export const auth=createAuth();
