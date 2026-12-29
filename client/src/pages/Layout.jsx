@@ -9,7 +9,8 @@ const Layout = () => {
 
   const navigate = useNavigate()
   const [sidebar, setSidebar] = useState(false)
-  const {user} = useUser()
+  const {user,isLoaded} = useUser()
+  if(!isLoaded) return <div role="status" className="flex items-center justify-center h-screen text-slate-500">Loading your workspace…</div>
 
   return user ? (
     <div className='flex flex-col items-start justify-start h-screen'>
