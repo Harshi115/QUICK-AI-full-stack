@@ -28,12 +28,12 @@ test('invalid key 400 is reported as credential failure, no retry or leakage',as
   await assert.rejects(gen('Test',800),err=>err.code==='PROVIDER_AUTH'&&!err.message.includes('private value'));
   assert.equal(attempts,1);
 });
-test('plain 400 invalid request and quota 429 do not switch models',async()=>{
+test('plain 400 retries once; quota 429 does not switch models',async()=>{
   for(const status of [400,429]){
     let attempts=0;
     const gen=createGeminiGenerator({apiKey:'test',post:async()=>{attempts++;throw fail(status)}});
     await assert.rejects(gen('Test',800),err=>err.code===(status===400?'INVALID_PROVIDER_INPUT':'RATE_LIMIT'));
-    assert.equal(attempts,1);
+    assert.equal(attempts,status===400?2:1);
   }
 });
 test('native output assembles text parts and excludes thought summaries',async()=>{
@@ -49,4 +49,12 @@ test('blocked or empty responses are not reported as a successful creation',asyn
 test('partial answers are visibly labeled',async()=>{
  const gen=createGeminiGenerator({apiKey:'test',post:async()=>({data:{candidates:[{finishReason:'MAX_TOKENS',content:{parts:[{text:'Partial'}]}}]}})});
  assert.match(await gen('Test',800),/output limit/);
+});
+
+test('rejected parameters recover using a simpler fallback request',async()=>{
+ const requests=[];
+ const gen=createGeminiGenerator({apiKey:'test',post:async(url,body)=>{requests.push({url,body});if(requests.length===1)throw fail(400);return reply('Actual fallback result')}});
+ assert.equal(await gen('Review resume',1800),'Actual fallback result');
+ assert.match(requests[1].url,/flash-lite:generateContent$/);
+ assert.equal(requests[1].body.generationConfig.thinkingConfig,undefined);
 });

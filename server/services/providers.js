@@ -20,7 +20,7 @@ function geminiError(error){
   const reasons=Array.isArray(info?.details)?info.details.map(d=>d?.reason):[];
   const status=Number(response?.status||error?.status||0);
   // Never include a raw provider error, request, API key, or résumé in logs or responses.
-  if(reasons.some(r=>['API_KEY_INVALID','API_KEY_EXPIRED','API_KEY_SERVICE_BLOCKED','API_KEY_IP_ADDRESS_BLOCKED','API_KEY_HTTP_REFERRER_BLOCKED'].includes(r))||status===401){
+  if(reasons.some(r=>['API_KEY_INVALID','API_KEY_EXPIRED','API_KEY_SERVICE_BLOCKED','API_KEY_IP_ADDRESS_BLOCKED','API_KEY_HTTP_REFERRER_BLOCKED'].includes(r))||status===401||/api key (?:not valid|invalid|expired|was reported as leaked)/i.test(info?.message||'')){
     console.warn('Gemini credential rejected',status);
     return new AppError(503,'Gemini rejected the server API key. The project owner needs to update or authorize GEMINI_API_KEY.','PROVIDER_AUTH');
   }
@@ -40,7 +40,7 @@ export function createGeminiGenerator({post=(...args)=>axios.post(...args),apiKe
     const key=apiKey||requireConfig('GEMINI_API_KEY','Gemini');
     const preferred=(model||process.env.GEMINI_MODEL?.trim()||DEFAULT_GEMINI_MODEL).replace(/^models\//,'');
     if(!/^[a-zA-Z0-9._-]+$/.test(preferred))throw new AppError(503,'The Gemini model configuration is invalid.','PROVIDER_CONFIG');
-    // Keep the existing provider/model. Only fall back if Google says the model is not available.
+    // Retry a simpler model configuration only for model access or request parameter errors.
     const models=[...new Set([preferred,FALLBACK_GEMINI_MODEL])];
     const outputBudget=Math.max(1024,Math.min(16384,Math.ceil(Number(maxTokens)||1800)+1536));
     for(let i=0;i<models.length;i++){
@@ -49,7 +49,7 @@ export function createGeminiGenerator({post=(...args)=>axios.post(...args),apiKe
         // Native Gemini REST API: Gemini 3.8 supports LOW, MEDIUM, HIGH, not disabled reasoning.
         // For custom/older models leave the model's default thinking setting intact.
         const generationConfig={maxOutputTokens:outputBudget};
-        if(/^gemini-(3\.|4-|helium)/.test(selected))generationConfig.thinkingConfig={thinkingLevel:'LOW',includeThoughts:false};
+        if(i===0&&selected!==FALLBACK_GEMINI_MODEL&&/^gemini-(3\.|4-|helium)/.test(selected))generationConfig.thinkingConfig={thinkingLevel:'LOW',includeThoughts:false};
         const result=await post(GEMINI_ENDPOINT+'/'+encodeURIComponent(selected)+':generateContent',{
           contents:[{role:'user',parts:[{text:prompt}]}],
           generationConfig
@@ -63,9 +63,9 @@ export function createGeminiGenerator({post=(...args)=>axios.post(...args),apiKe
         if(!content)throw new AppError(422,'Gemini returned no text. Try a shorter or more specific input.','EMPTY_RESULT');
         return candidate?.finishReason==='MAX_TOKENS'?content+'\n\n*Result reached the output limit; try a shorter request for a complete answer.*':content;
       }catch(error){
-        // 404 indicates model/endpoint access, not a user prompt or credential issue.
-        if(Number(error?.response?.status||error?.status)===404&&i<models.length-1)continue;
-        throw geminiError(error);
+        const mapped=geminiError(error);
+        if(i<models.length-1&&['MODEL_UNAVAILABLE','INVALID_PROVIDER_INPUT'].includes(mapped.code))continue;
+        throw mapped;
       }
     }
   };
