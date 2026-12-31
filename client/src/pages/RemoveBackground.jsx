@@ -11,6 +11,7 @@ const RemoveBackground = () => {
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [content, setContent] = useState('')
+  const [errorMessage, setErrorMessage] = useState('')
 
   const {getToken} = useAuth()
     
@@ -20,6 +21,8 @@ const RemoveBackground = () => {
       if (!input) return toast.error("Choose a file first.");
         try {
           setLoading(true)
+          setErrorMessage('')
+          setContent('')
 
           const formData = new FormData()
           formData.append('image', input)
@@ -30,10 +33,10 @@ const RemoveBackground = () => {
           setContent(data.content)
           showWarning(data)
          }else{
-          toast.error(data.message)
+          setErrorMessage(data.message || 'The image provider could not finish this request.')
          }
         } catch (error) {
-          toast.error(formatApiError(error))
+          setErrorMessage(formatApiError(error))
         } finally {
           setLoading(false)
         }
@@ -61,6 +64,8 @@ const RemoveBackground = () => {
             }
             Remove background
           </button>
+          {loading&&<p role='status' className='mt-3 text-xs text-slate-500'>Processing your image. This can take a little while.</p>}
+          {errorMessage&&<p role='alert' className='mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-800'>{errorMessage}</p>}
       </form>
       {/* Right col */}
       <div className='w-full max-w-lg p-4 bg-white rounded-lg flex flex-col border border-gray-200 min-h-96'>

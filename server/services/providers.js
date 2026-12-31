@@ -96,14 +96,20 @@ export async function createImage(prompt){
   if(!type.toLowerCase().startsWith('image/')||!response.data?.byteLength)throw new AppError(503,'Clipdrop did not return an image.','EMPTY_RESULT');
   return (await uploadImage(Buffer.from(response.data))).secure_url;
 }
-export async function transformImage(buffer,object){
-  const effect=object?'gen_remove:prompt_('+object+')':'background_removal';
-  // Eager generation returns the processed derivative, never the original.
-  const result=await uploadImage(buffer,{eager:[{effect,format:'png'}],eager_async:false});
-  const eager=result.eager?.[0];
-  if(!eager?.secure_url||eager.status==='pending')throw new AppError(503,'The image transformation is not ready. Check Cloudinary generative features or retry later.','PROCESSING');
-  return eager.secure_url;
+export function createImageTransformer({upload=uploadImage,makeUrl=(...args)=>cloudinary.url(...args)}={}){
+  return async function transformImage(buffer,object){
+    const effect=object?'gen_remove:prompt_('+object+')':'background_removal';
+    // Cloudinary may need additional time for an eager generative derivative.
+    // Return only a derivative URL and let the browser retry the same preview.
+    const result=await upload(buffer,{eager:[{effect,format:'png'}],eager_async:true});
+    const eager=result.eager?.[0];
+    if(['failed','error'].includes(eager?.status))throw new AppError(503,'Cloudinary could not complete the transformation. Check the image or account features.','PROVIDER_UNAVAILABLE');
+    const derivative=eager?.secure_url||(result.public_id?makeUrl(result.public_id,{secure:true,resource_type:'image',version:result.version,format:'png',transformation:[{effect}]}):null);
+    if(!derivative||derivative===result.secure_url)throw new AppError(503,'Cloudinary did not return a processed image link.','EMPTY_RESULT');
+    return derivative;
+  };
 }
+export const transformImage=createImageTransformer();
 export async function extractPdf(buffer){
   try{
     const parsed=await pdf(buffer);
