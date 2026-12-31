@@ -1,5 +1,5 @@
 import { analyzeResume } from './resumeAnalysis.js';
-export async function reviewPdfLocally(file){
+export async function readPdfText(file){
  if(!file||file.size>4*1024*1024)throw new Error('Choose a PDF up to 4 MB.');
  const [pdfjs,worker]=await Promise.all([import('pdfjs-dist'),import('pdfjs-dist/build/pdf.worker.min.mjs?url')]);
  pdfjs.GlobalWorkerOptions.workerSrc=worker.default;
@@ -19,10 +19,17 @@ export async function reviewPdfLocally(file){
    if(size>60000)throw new Error('The résumé contains too much text. Export a shorter PDF.');
    pages.push(text);
   }
-  return analyzeResume(pages.join('\n\n'),{pageCount:pdf.numPages});
+  const text=pages.join('\n\n').trim();
+  if(text.replace(/\s/g,'').length<40)throw new Error('This PDF has too little selectable text. Export a text-based PDF.');
+  return {text,pageCount:pdf.numPages};
  }catch(error){
   if(error?.name==='PasswordException')throw new Error('This PDF is password-protected. Please export an unlocked copy.');
   if(error?.message?.includes('résumé')||error?.message?.includes('selectable text'))throw error;
   throw new Error('Could not read this PDF in your browser. Try an unlocked, text-based PDF.');
  }finally{if(task)await task.destroy().catch(()=>{});}
+}
+
+export async function reviewPdfLocally(file){
+ const {text,pageCount}=await readPdfText(file);
+ return analyzeResume(text,{pageCount});
 }

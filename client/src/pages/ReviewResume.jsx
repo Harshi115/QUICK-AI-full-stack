@@ -2,7 +2,7 @@ import { AlertCircle, FileText, ShieldCheck, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import api, { formatApiError, chooseFile } from '../lib/api';
 import { TextResultActions } from '../components/ResultActions';
-import { reviewPdfLocally } from '../lib/localResume';
+import { readPdfText, reviewPdfLocally } from '../lib/localResume';
 import { useAuth } from '@clerk/clerk-react';
 import Markdown from 'react-markdown';
 
@@ -42,13 +42,14 @@ export default function ReviewResume(){
         if(!premium)throw new Error('Private résumé checks require the Premium plan.');
         await checkLocally(input,false);
       }else{
-        setStage('Reviewing your résumé…');
-        const formData=new FormData();
-        formData.append('resume',input);
+        setStage('Reading your PDF in your browser…');
+        const {text,pageCount}=await readPdfText(input);
+        if(text.length>30000)throw new Error('This résumé contains more than 30,000 characters. Export a shorter PDF for AI review.');
+        setStage('Reviewing your résumé with Gemini…');
         try{
           const token=await getToken();
           if(!token)throw new Error('Your session expired. Sign in again.');
-          const {data}=await api.post('/api/ai/resume-review',formData,{headers:{Authorization:'Bearer '+token}});
+          const {data}=await api.post('/api/ai/resume-review',{resumeText:text,pageCount},{headers:{Authorization:'Bearer '+token}});
           if(!data.success)throw Object.assign(new Error(data.message||'Review failed.'),{response:{data}});
           setResult({content:data.content,mode:data.mode||'ai',warning:data.warning});
         }catch(cause){
@@ -70,11 +71,11 @@ export default function ReviewResume(){
           </div>
           <label className="block mt-6 text-sm font-semibold" htmlFor="resume-pdf">Upload résumé</label>
           <input id="resume-pdf" disabled={loading} onChange={e=>{chooseFile(e,setInput,true);setResult(null);setError('');}} type="file" accept=".pdf,application/pdf" className="w-full p-3 mt-2 text-sm rounded-lg border border-slate-300" required/>
-          <p className="text-xs text-slate-500 mt-2">Text-based PDF · up to 4 MB · private checks support up to 10 pages</p>
+          <p className="text-xs text-slate-500 mt-2">Text-based PDF · up to 4 MB and 10 pages</p>
           {input&&<p className="text-xs text-emerald-700 mt-2">Ready to review · {(input.size/1024/1024).toFixed(2)} MB</p>}
           <fieldset className="mt-6 space-y-2" disabled={loading}>
             <legend className="text-sm font-semibold mb-2">Review method</legend>
-            {[['ai','AI review','Gemini feedback, with document checks as a backup.'],['local','Private résumé checks','Analyze text in your browser without uploading your PDF.']].map(([value,label,description])=>(
+            {[['ai','AI review','Extract text in your browser and send only the extracted text to Gemini for feedback. Document checks are a backup.'],['local','Private résumé checks','Analyze text in your browser without uploading your PDF.']].map(([value,label,description])=>(
               <label key={value} className={'flex items-start gap-3 border rounded-lg p-3 cursor-pointer '+(mode===value?'border-emerald-500 bg-emerald-50':'border-slate-200')}>
                 <input className="mt-1 accent-emerald-600" type="radio" name="review-mode" value={value} checked={mode===value} onChange={()=>{setMode(value);setError('');}} disabled={value==='local'&&!premium}/>
                 <span><span className="block text-sm font-medium">{label}</span><span className="block mt-0.5 text-xs text-slate-500">{description}</span>{value==='local'&&!premium&&isLoaded&&<span className="block text-xs text-slate-500 mt-1">Premium required</span>}</span>

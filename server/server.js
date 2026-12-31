@@ -17,6 +17,8 @@ await connectCloudinary();
 const allowed=(process.env.FRONTEND_ORIGIN||'https://quick-ai-full-stack-4aae.vercel.app,http://localhost:5173').split(',').map(s=>s.trim());
 // Existing deployments may use multiple domains. Restrict only when explicitly configured.
 app.use(cors(process.env.FRONTEND_ORIGIN?{origin:(origin,cb)=>cb(null,!origin||allowed.includes(origin))}:{}));
+// Only résumé review needs a larger JSON limit, for bounded Unicode PDF text.
+app.use('/api/ai/resume-review',express.json({limit:'192kb'}));
 app.use(express.json({limit:'64kb'}));
 app.get('/',(req,res)=>res.send('Server is Live!'));
 app.get('/health',async(req,res)=>{

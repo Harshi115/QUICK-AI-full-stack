@@ -44,3 +44,19 @@ test('blocked content is not silently routed to fallback',async()=>{
  await c.resumeReview({auth:()=>({userId:'test'}),plan:'premium',file},r);
  assert.equal(r.body.code,'CONTENT_BLOCKED');
 });
+
+
+test('browser-extracted résumé text receives an AI review without invoking the legacy PDF parser',async()=>{
+ const saved=[];
+ const c=createControllers({extractPdf:async()=>assert.fail('legacy parser must not run'),generateText:async(prompt)=>{assert.ok(prompt.includes(sample));return 'Real provider feedback';},save:async(value)=>saved.push(value)});
+ const r=res();
+ await c.resumeReview({auth:()=>({userId:'test'}),plan:'premium',body:{resumeText:sample,pageCount:1}},r);
+ assert.equal(r.body.success,true);
+ assert.equal(r.body.mode,'ai');
+ assert.equal(r.body.content,'Real provider feedback');
+ assert.equal(saved[0].publish,false);
+ for(const body of [{resumeText:'short',pageCount:1},{resumeText:'X'.repeat(30001),pageCount:1},{resumeText:sample,pageCount:11},{resumeText:sample,pageCount:'1'},{resumeText:123,pageCount:1}]){
+  const invalid=res();await c.resumeReview({auth:()=>({userId:'test'}),plan:'premium',body},invalid);assert.equal(invalid.body.success,false);assert.ok([400,422].includes(invalid.statusCode));
+ }
+ assert.equal(saved.length,1);
+});
