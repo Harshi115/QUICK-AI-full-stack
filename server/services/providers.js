@@ -98,13 +98,15 @@ export async function createImage(prompt){
 }
 export function createImageTransformer({upload=uploadImage,makeUrl=(...args)=>cloudinary.url(...args)}={}){
   return async function transformImage(buffer,object){
-    const effect=object?'gen_remove:prompt_('+object+')':'background_removal';
+    // For a single phrase Cloudinary expects a URL-encoded prompt, not a multi-prompt list.
+    // raw_transformation avoids the SDK's expression normalization of spaces to underscores.
+    const transformation=object?{raw_transformation:'e_gen_remove:prompt_'+encodeURIComponent(object).replace(/'/g,'%27')}:{effect:'background_removal'};
     // Cloudinary may need additional time for an eager generative derivative.
     // Return only a derivative URL and let the browser retry the same preview.
-    const result=await upload(buffer,{eager:[{effect,format:'png'}],eager_async:true});
+    const result=await upload(buffer,{eager:[{...transformation,format:'png'}],eager_async:true});
     const eager=result.eager?.[0];
     if(['failed','error'].includes(eager?.status))throw new AppError(503,'Cloudinary could not complete the transformation. Check the image or account features.','PROVIDER_UNAVAILABLE');
-    const derivative=eager?.secure_url||(result.public_id?makeUrl(result.public_id,{secure:true,resource_type:'image',version:result.version,format:'png',transformation:[{effect}]}):null);
+    const derivative=eager?.secure_url||(result.public_id?makeUrl(result.public_id,{secure:true,resource_type:'image',version:result.version,format:'png',transformation:[transformation]}):null);
     if(!derivative||derivative===result.secure_url)throw new AppError(503,'Cloudinary did not return a processed image link.','EMPTY_RESULT');
     return derivative;
   };
