@@ -58,3 +58,10 @@ test('rejected parameters recover using a simpler fallback request',async()=>{
  assert.match(requests[1].url,/flash-lite:generateContent$/);
  assert.equal(requests[1].body.generationConfig.thinkingConfig,undefined);
 });
+
+test('temporary provider failure recovers on fallback, without leaking errors',async()=>{
+ const urls=[];
+ const gen=createGeminiGenerator({apiKey:'test',post:async(url)=>{urls.push(url);if(urls.length===1)throw fail(503);return reply('Recovered')}});
+ assert.equal(await gen('Test',800),'Recovered');
+ assert.match(urls[1],/flash-lite:generateContent$/);
+});

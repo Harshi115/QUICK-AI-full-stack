@@ -40,7 +40,7 @@ export function createGeminiGenerator({post=(...args)=>axios.post(...args),apiKe
     const key=apiKey||requireConfig('GEMINI_API_KEY','Gemini');
     const preferred=(model||process.env.GEMINI_MODEL?.trim()||DEFAULT_GEMINI_MODEL).replace(/^models\//,'');
     if(!/^[a-zA-Z0-9._-]+$/.test(preferred))throw new AppError(503,'The Gemini model configuration is invalid.','PROVIDER_CONFIG');
-    // Retry a simpler model configuration only for model access or request parameter errors.
+    // Retry once on model or transient service problems, never on credential/quota failures.
     const models=[...new Set([preferred,FALLBACK_GEMINI_MODEL])];
     const outputBudget=Math.max(1024,Math.min(16384,Math.ceil(Number(maxTokens)||1800)+1536));
     for(let i=0;i<models.length;i++){
@@ -53,7 +53,7 @@ export function createGeminiGenerator({post=(...args)=>axios.post(...args),apiKe
         const result=await post(GEMINI_ENDPOINT+'/'+encodeURIComponent(selected)+':generateContent',{
           contents:[{role:'user',parts:[{text:prompt}]}],
           generationConfig
-        },{headers:{'x-goog-api-key':key,'Content-Type':'application/json'},timeout:40000,maxContentLength:2*1024*1024});
+        },{headers:{'x-goog-api-key':key,'Content-Type':'application/json'},timeout:20000,maxContentLength:2*1024*1024});
         const data=result?.data;
         const candidate=data?.candidates?.[0];
         if(data?.promptFeedback?.blockReason||['SAFETY','RECITATION','BLOCKLIST','PROHIBITED_CONTENT','SPII'].includes(candidate?.finishReason)){
@@ -64,7 +64,7 @@ export function createGeminiGenerator({post=(...args)=>axios.post(...args),apiKe
         return candidate?.finishReason==='MAX_TOKENS'?content+'\n\n*Result reached the output limit; try a shorter request for a complete answer.*':content;
       }catch(error){
         const mapped=geminiError(error);
-        if(i<models.length-1&&['MODEL_UNAVAILABLE','INVALID_PROVIDER_INPUT'].includes(mapped.code))continue;
+        if(i<models.length-1&&['MODEL_UNAVAILABLE','INVALID_PROVIDER_INPUT','PROVIDER_UNAVAILABLE','TIMEOUT'].includes(mapped.code))continue;
         throw mapped;
       }
     }
